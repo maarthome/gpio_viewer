@@ -4,7 +4,7 @@ Espressif's November 2026 release of Arduino-ESP32 **4.0.0** uses ESP-IDF **6.1.
 
 ## Compatibility contract
 
-- Keep the existing sketch API, first-include requirement for `<gpio_viewer.h>`, Wi-Fi STA setup, default port of 8080, and default sampling interval of 100 ms. Keep the compile-time requirement for Core 3 or newer.
+- Keep the existing sketch API, Wi-Fi STA setup, default port of 8080, default sampling interval of 100 ms, and Core 3 minimum. Existing sketches can continue to include `<gpio_viewer.h>` first. Retain that guidance wherever macro-based call tracking is needed.
 - Keep the current hosted UI working with the existing HTTP routes and SSE event names. Preserve the `gpio-state` pin entries `{s, v, t}`, including raw readings in `v`, type codes in `t`, and the digital-high display value of 256 in `s`. Keep the payload formats of `free_heap` and `free_psram`.
 - Retain `/release`, `/sampling`, `/free_psram`, `/espinfo`, `/partition`, `/pinmodes`, and the conditional `/pinfunctions` REST routes. Capture representative v1.7.1 responses before changing the library. The Vue app gets PSRAM from the `free_psram` SSE event and `/espinfo`. Fixing malformed JSON in the separate `GET /free_psram` route requires a firmware regression check and a check for other consumers.
 
@@ -38,9 +38,15 @@ ESP-IDF 6.1.1 also offers `SOC_HAS(module)` and `SOC_IS(target)`. The shared Cor
 
 Apply the enum check to `/espinfo` as well. GPIOViewer currently wraps `ESP_RST_USB`, `ESP_RST_JTAG`, and `ESP_RST_EFUSE` cases in `#ifdef`. Both IDF 5.1.4 and 6.1.1 declare them as enum members. Use those cases directly across the supported versions so the device reports a meaningful reset reason. [IDF 5.1.4 reset reasons](https://github.com/espressif/esp-idf/blob/v5.1.4/components/esp_system/include/esp_system.h) · [IDF 6.1.1 reset reasons](https://github.com/espressif/esp-idf/blob/v6.1.1/components/esp_system/include/esp_system.h)
 
-### PWM tracking and scaling
+### Migrate from macro interception to runtime pin inspection
 
-Use current LEDC ownership in `readGPIO()` and `mapLedcReadTo8Bit()` to recognize PWM even at zero duty. Handle failed attach, detach, pin reuse, and shared channel or timer changes. Keep existing `pinMode()`, `ledcAttach()`, and `ledcAttachChannel()` call sites working. Evaluate each wrapper argument once and preserve LEDC return values. Isolate access to `ledc_channel_handle_t` and account for detachment while the sampling task is running.
+Make the current owner and hardware configuration the primary inputs to the live viewer. The existing macros see calls only in translation units that include the header. While the tracking table has room, `pinMode(pins[i++], OUTPUT)` evaluates the index twice and can configure a different pin from the one recorded.
+
+1. **Detect PWM ownership first.** In `readGPIO()`, query `perimanGetPinBusType()` for the physical GPIO. If LEDC owns it, read the raw duty with `ledcRead()`. This covers zero duty and PWM started by `analogWrite()` in a separately compiled library. Recheck ownership on subsequent samples so detach and pin reuse are reflected. Neither core provides a public per-pin resolution getter. Isolate resolution lookup in `mapLedcReadTo8Bit()`, verify shared-timer changes on each core, and avoid retaining a driver handle across detachment. [Core 3 PeriMan](https://github.com/espressif/arduino-esp32/blob/3.0.0/cores/esp32/esp32-hal-periman.h) · [Core 4 LEDC API](https://github.com/espressif/arduino-esp32/blob/4.0.0/cores/esp32/esp32-hal-ledc.h)
+2. **Read effective GPIO settings.** Use `gpio_get_io_config()` on supported ESP-IDF 5.5 and 6.x builds for input/output enable, pulls, and open drain. This can expose configuration applied directly through ESP-IDF, outside Arduino’s Peripheral Manager. Keep `/pinmodes` compatible with its existing meaning of explicitly requested sketch modes. A pad left at its reset settings can look identical to one explicitly configured as input. Treat unknown ownership conservatively when deciding whether automatic ADC sampling is safe. [ESP-IDF GPIO readback](https://docs.espressif.com/projects/esp-idf/en/v5.5.4/esp32/api-reference/peripherals/gpio.html)
+3. **Narrow the macro fallback.** Keep interception where early Core 3.x lacks readback or where the viewer needs the sketch’s requested mode. Have each macro forward once to a typed inline function. Call the real Arduino API once, preserve its return value, and record LEDC metadata only after successful attachment. Store the latest requested configuration per GPIO, replace it on reconfiguration, and invalidate stale PWM metadata when ownership changes. Relax the first-include guidance only for configurations verified to work with the hooks disabled.
+
+### PWM scaling
 
 Core 4 direct LEDC uses `2^resolution` for full duty. Core 3.3.12 can return that same raw value after remapping a legacy full-on write. Keep the raw value in `v`, preserve Core 3's display behavior within range, and keep `s` in 0–255 for explicit and implicit PWM. [LEDC migration guide](https://docs.espressif.com/projects/arduino-esp32/en/latest/migration_guides/ledc_duty_range.html) · [Core 3.3.12 LEDC implementation](https://github.com/espressif/arduino-esp32/blob/3.3.12/cores/esp32/esp32-hal-ledc.c) · [Core 4.0.0 LEDC implementation](https://github.com/espressif/arduino-esp32/blob/4.0.0/cores/esp32/esp32-hal-ledc.c)
 
@@ -90,6 +96,8 @@ Smoke-test the production output through the firmware-generated HTML as well. Un
 
 Add a compile-only CI matrix for the documented Core 3 floor and current stable releases of both core lines. Run it for firmware, example, and dependency changes. Keep hardware results in the release checklist.
 
+Test the migration on both core lines with a separate `.cpp` file that uses `analogWrite()` without including GPIOViewer. Verify zero-duty PWM, detach followed by digital reuse, and the existing SSE fields. For the fallback, exercise `pinMode(pins[i++], OUTPUT)`, repeated mode changes, and assignment of a failed `ledcAttach()` result. Confirm one increment, the intended physical pin, the latest requested mode in `/pinmodes`, and a false return with no new PWM record. Compare the first-include build with a hooks-disabled build before documenting support for other include orders.
+
 Run the following hardware checks on Core 3.3.13 and 4.0.0. Use ESP32-S3 with PSRAM and ESP32-C3 without PSRAM for the main smoke tests, and an original ESP32 for its GPIO and ADC behavior. Record the actual FQBN, core, dependency versions, and board options used.
 
 - Connect in STA mode and open the current hosted UI by IP and mDNS. Check the default and custom port, every REST route, heap and PSRAM reporting, two simultaneous SSE clients, idle traffic, and the initial pin state on reconnect. Compare flash use, free heap, and stream stability at 100 ms and 25 ms sampling.
@@ -97,7 +105,7 @@ Run the following hardware checks on Core 3.3.13 and 4.0.0. Use ESP32-S3 with PS
 - Compare displayed PWM with the generated signal at zero, midrange, one count below full scale, and full scale. Exercise `ledcAttachChannel()`, `analogWrite()`, detach and reattach, failed attach, and a timer frequency or resolution change. Confirm `s` is normalized and `v` reflects the raw duty.
 - Verify ADC at ground and a known nonzero voltage while Wi-Fi is active, and touch capability discovery on a supported board. Repeat with `NO_PIN_FUNCTIONS` defined. Check a board with known probing conflicts, such as the XIAO ESP32S3 Sense, when available.
 
-Release after the compile matrix, hardware checks, and hosted-client checks pass. Document the verified core, board, and dependency combinations in README and the example comments. Align the README's include-order troubleshooting with the first-include requirement. Update the `release` string and `library.properties` version together. Track board-specific additions against their own hardware results.
+Release after the compile matrix, hardware checks, and hosted-client checks pass. Document the verified core, board, and dependency combinations in README and the example comments. Document which configurations still require the first include for call tracking. Update the `release` string and `library.properties` version together. Track board-specific additions against their own hardware results.
 
 ## Follow-up features and APIs
 
