@@ -5,7 +5,7 @@ Espressif's November 2026 release of Arduino-ESP32 **4.0.0** uses ESP-IDF **6.1.
 ## Compatibility contract
 
 - Target **runtime inspection by default on Core 4**, with GPIOViewer’s `pinMode`, `ledcAttach`, and `ledcAttachChannel` hooks disabled. Enable that default once the feature comparison in section 4 passes. If readback misses an existing user-visible feature, retain the smallest hook that supplies it automatically for the affected configuration. Existing users should get the feature with their current sketch.
-- Keep the existing sketch API, Wi-Fi STA setup, default port of 8080, default sampling interval of 100 ms, and Core 3 minimum. Existing sketches can continue to include `<gpio_viewer.h>` first. Retain that guidance wherever macro-based call tracking is needed.
+- Keep `#include <gpio_viewer.h>` as the single public entry point on Core 3.x and 4.x. The installed Arduino core selects the implementation automatically. Preserve the `GPIOViewer` class, its public methods, Wi-Fi STA setup, port 8080, the 100 ms default sampling interval, and the Core 3 minimum. Keep the first-include guidance wherever macro-based call tracking is needed.
 - Keep the current hosted UI working with the existing HTTP routes and SSE event names. Preserve the `gpio-state` pin entries `{s, v, t}`, including raw readings in `v`, type codes in `t`, and the digital-high display value of 256 in `s`. Keep the payload formats of `free_heap` and `free_psram`.
 - Retain `/release`, `/sampling`, `/free_psram`, `/espinfo`, `/partition`, `/pinmodes`, and the conditional `/pinfunctions` REST routes. Capture representative v1.7.1 responses before changing the library. The Vue app gets PSRAM from the `free_psram` SSE event and `/espinfo`. Fixing malformed JSON in the separate `GET /free_psram` route requires a firmware regression check and a check for other consumers.
 
@@ -19,9 +19,18 @@ The development sketch and shipped example both compiled during planning with Co
 
 ## 2. Implement compatibility in the firmware
 
-### Core and SoC checks
+### Separate Core 3 and Core 4 behind one public header
 
-In [src/gpio_viewer.h](src/gpio_viewer.h), explicitly include the Arduino version header and clarify that the current `GPIOVIEWER_ESP32CORE_VERSION_3` branch already covers major versions 3 and 4. Share the implementation across both versions. Isolate differences in narrow helpers and use Arduino, ESP-IDF, or SoC checks according to which layer owns the API. Include low-level headers directly and verify GPIO counts, pin-number mappings, and capability flags on each target.
+Today [src/gpio_viewer.h](src/gpio_viewer.h) sends every major version from 3 onward through `GPIOVIEWER_ESP32CORE_VERSION_3`. Replace that branch with compile-time selection based on `ESP_ARDUINO_VERSION_MAJOR` from `esp_arduino_version.h`. Both implementations should expose the same small set of internal operations for reading pin state, reporting pin modes, and listing pin capabilities.
+
+| Proposed location | Responsibility |
+| --- | --- |
+| `src/gpio_viewer.h` | Public header with a guard covering the entire file. Include the backend for major 3 or major 4, then the common `GPIOViewer` class. Include any required sketch-facing macro wrappers last, after the Arduino declarations and library implementation. |
+| `src/detail/core3/` | Core 3 pin inspection, requested-mode tracking, LEDC metadata, and version-specific ADC, touch, and GPIO readback. Keep the tested 3.x fallback and its macro definitions here. |
+| `src/detail/core4/` | Core 4 runtime inspection using PeriMan and ESP-IDF 6. Keep Core 4 hardware assumptions here. If the feature comparison identifies a gap, isolate its targeted fallback here as well. |
+| `src/detail/viewer.h` | One implementation of the public class, sampling loop, Wi-Fi/server lifecycle, REST handlers, and SSE serialization. It calls the selected backend and consumes ordinary pin numbers, types, and values. Each backend owns its driver headers and handle types. |
+
+Extract the working Core 3 code first and compare it with the 3.3.12 baseline before introducing Core 4 behavior. Use private headers for the initial split so the compiler parses only the selected backend. Preserve `#define NO_PIN_FUNCTIONS` before the public include and give tracking state a single definition shared by sketch translation units.
 
 ### Preprocessor defines to use in the library
 
@@ -35,7 +44,7 @@ In [src/gpio_viewer.h](src/gpio_viewer.h), explicitly include the Arduino versio
 | Peripheral ownership | `SOC_I2C_SUPPORTED`, `SOC_GPSPI_SUPPORTED`, and `SOC_PARLIO_SUPPORTED` are capability macros. The `ESP32_BUS_TYPE_*` names they guard are C enum members, so `#ifdef` silently drops those branches. Prefer the current core’s PeriMan ownership and name lookups when adding labels. [Core 4 PeriMan declarations](https://github.com/espressif/arduino-esp32/blob/4.0.0/cores/esp32/esp32-hal-periman.h) |
 | Wi-Fi and PSRAM | Core 4 exposes its Wi-Fi API when `SOC_WIFI_SUPPORTED || CONFIG_ESP_HOSTED_ENABLED` is true. Account for hosted Wi-Fi if qualifying a companion-radio board. Keep the runtime STA connection check. `SOC_SPIRAM_SUPPORTED` describes silicon capability and `BOARD_HAS_PSRAM` reflects board build settings. Use `psramFound()` to decide whether the running device can supply PSRAM telemetry. [Core 4 Wi-Fi header](https://github.com/espressif/arduino-esp32/blob/4.0.0/libraries/WiFi/src/WiFi.h) · [Core 4 PSRAM implementation](https://github.com/espressif/arduino-esp32/blob/4.0.0/cores/esp32/esp32-hal-psram.c) |
 
-ESP-IDF 6.1.1 also offers `SOC_HAS(module)` and `SOC_IS(target)`. The shared Core 3/4 path can use the direct capability macros above. Keep use of the newer function-like macros inside a branch that first establishes their availability. [ESP-IDF capability helpers](https://github.com/espressif/esp-idf/blob/v6.1.1/components/soc/include/soc/soc_caps_eval.h)
+ESP-IDF 6.1.1 also offers `SOC_HAS(module)` and `SOC_IS(target)`. Keep uses of those helpers in the Core 4 backend. The Core 3 backend can use the direct capability macros above. [ESP-IDF capability helpers](https://github.com/espressif/esp-idf/blob/v6.1.1/components/soc/include/soc/soc_caps_eval.h)
 
 Apply the enum check to `/espinfo` as well. GPIOViewer currently wraps `ESP_RST_USB`, `ESP_RST_JTAG`, and `ESP_RST_EFUSE` cases in `#ifdef`. Both IDF 5.1.4 and 6.1.1 declare them as enum members. Use those cases directly across the supported versions so the device reports a meaningful reset reason. [IDF 5.1.4 reset reasons](https://github.com/espressif/esp-idf/blob/v5.1.4/components/esp_system/include/esp_system.h) · [IDF 6.1.1 reset reasons](https://github.com/espressif/esp-idf/blob/v6.1.1/components/esp_system/include/esp_system.h)
 
@@ -111,6 +120,8 @@ On the same board with the same hosted app, compare GPIOViewer 1.7.1 on Core 3.3
 Record pass, fail, or unverified for each supported configuration. A failed or unverified feature keeps the hook-free default pending for that configuration. Verify any targeted fallback against the same case before release. Document include-order independence for configurations that pass with all hooks disabled.
 
 ### Cross-core regression checks
+
+Compile the same shipped Arduino and PlatformIO examples against both core lines using only the existing public include and class. Check the compiler dependency files to confirm each build selected only its matching backend. Include the public header from two sketch translation units and verify the build links and both see the same tracked pin state. Repeat the supported opt-out case with `NO_PIN_FUNCTIONS` defined before the public include.
 
 Test the migration on both core lines with a separate `.cpp` file that uses `analogWrite()` without including GPIOViewer. Verify zero-duty PWM, detach followed by digital reuse, and the existing SSE fields. For the fallback, exercise `pinMode(pins[i++], OUTPUT)`, repeated mode changes, and assignment of a failed `ledcAttach()` result. Confirm one increment, the intended physical pin, the latest requested mode in `/pinmodes`, and a false return with no new PWM record. Compare the first-include build with a hooks-disabled build before documenting support for other include orders.
 
