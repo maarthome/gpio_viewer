@@ -1,0 +1,254 @@
+{
+  "/release": {
+    "http": 200,
+    "body": {
+      "release": "1.7.1"
+    }
+  },
+  "/sampling": {
+    "http": 200,
+    "body": {
+      "sampling": "100"
+    }
+  },
+  "/espinfo": {
+    "http": 200,
+    "body": {
+      "chip_model": "ESP32-S3",
+      "cores_count": "2",
+      "chip_revision": "1",
+      "cpu_frequency": "240",
+      "cycle_count": 486617796,
+      "flash_mode": "QIO",
+      "flash_chip_size": 16777216,
+      "flash_chip_speed": 80000000,
+      "heap_size": 353896,
+      "heap_max_alloc": 196596,
+      "psram_size": 8388608,
+      "free_psram": 8370420,
+      "psram_max_alloc": 8257524,
+      "free_heap": 238608,
+      "heap_free_8bit": 8609512,
+      "heap_free_32bit": 8609512,
+      "heap_largest_free_block": 8257524,
+      "up_time": "37817",
+      "uptime_us": 37814554,
+      "sketch_size": 977936,
+      "free_sketch": 1310720,
+      "arduino_core_version": "3.3.12",
+      "sdk_version": "v5.5.5",
+      "idf_version": "v5.5.5",
+      "chip_features": [
+        "WIFI_BGN",
+        "BLE"
+      ],
+      "reset_reason_code": 1,
+      "reset_reason": "POWERON",
+      "temperature_c": 30.1
+    }
+  },
+  "/partition": {
+    "http": 200,
+    "body": [
+      {
+        "label": "nvs",
+        "type": 1,
+        "subtype": 2,
+        "address": "0x9000",
+        "size": 20480
+      },
+      {
+        "label": "otadata",
+        "type": 1,
+        "subtype": 0,
+        "address": "0xe000",
+        "size": 8192
+      },
+      {
+        "label": "spiffs",
+        "type": 1,
+        "subtype": 130,
+        "address": "0x290000",
+        "size": 1441792
+      },
+      {
+        "label": "coredump",
+        "type": 1,
+        "subtype": 3,
+        "address": "0x3f0000",
+        "size": 65536
+      },
+      {
+        "label": "app0",
+        "type": 0,
+        "subtype": 16,
+        "address": "0x10000",
+        "size": 1310720
+      },
+      {
+        "label": "app1",
+        "type": 0,
+        "subtype": 17,
+        "address": "0x150000",
+        "size": 1310720
+      }
+    ]
+  },
+  "/pinfunctions": {
+    "http": 200,
+    "body": {
+      "boardpinsfunction": [
+        {
+          "name": "ADC",
+          "functions": [
+            {
+              "function": "ADC",
+              "pin": 1
+            },
+            {
+              "function": "ADC",
+              "pin": 2
+            },
+            {
+              "function": "ADC",
+              "pin": 3
+            },
+            {
+              "function": "ADC",
+              "pin": 4
+            },
+            {
+              "function": "ADC",
+              "pin": 5
+            },
+            {
+              "function": "ADC",
+              "pin": 6
+            },
+            {
+              "function": "ADC",
+              "pin": 7
+            },
+            {
+              "function": "ADC",
+              "pin": 8
+            },
+            {
+              "function": "ADC",
+              "pin": 9
+            },
+            {
+              "function": "ADC",
+              "pin": 10
+            },
+            {
+              "function": "ADC",
+              "pin": 11
+            },
+            {
+              "function": "ADC",
+              "pin": 12
+            },
+            {
+              "function": "ADC",
+              "pin": 13
+            },
+            {
+              "function": "ADC",
+              "pin": 14
+            },
+            {
+              "function": "ADC",
+              "pin": 15
+            },
+            {
+              "function": "ADC",
+              "pin": 16
+            },
+            {
+              "function": "ADC",
+              "pin": 17
+            },
+            {
+              "function": "ADC",
+              "pin": 18
+            },
+            {
+              "function": "ADC",
+              "pin": 19
+            },
+            {
+              "function": "ADC",
+              "pin": 20
+            }
+          ]
+        },
+        {
+          "name": "Touch",
+          "functions": [
+            {
+              "function": "Touch",
+              "pin": 1
+            },
+            {
+              "function": "Touch",
+              "pin": 2
+            },
+            {
+              "function": "Touch",
+              "pin": 3
+            },
+            {
+              "function": "Touch",
+              "pin": 4
+            },
+            {
+              "function": "Touch",
+              "pin": 5
+            },
+            {
+              "function": "Touch",
+              "pin": 6
+            },
+            {
+              "function": "Touch",
+              "pin": 7
+            },
+            {
+              "function": "Touch",
+              "pin": 8
+            },
+            {
+              "function": "Touch",
+              "pin": 9
+            },
+            {
+              "function": "Touch",
+              "pin": 10
+            },
+            {
+              "function": "Touch",
+              "pin": 11
+            },
+            {
+              "function": "Touch",
+              "pin": 12
+            },
+            {
+              "function": "Touch",
+              "pin": 13
+            },
+            {
+              "function": "Touch",
+              "pin": 14
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "/free_psram": {
+    "http": 200,
+    "body_text": "{\"sampling\": \"100\"}7.98 MB\"}"
+  }
+}

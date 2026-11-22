@@ -1,0 +1,232 @@
+{
+  "date": "2026-11-22",
+  "library": "1.7.1",
+  "arduino_core": "3.3.12",
+  "hosted_app": "2.3.5",
+  "gpio": 4,
+  "paths": {
+    "sketch": [
+      {
+        "command": "a",
+        "serial": "BASELINE PHASE path=1 phase=a ok=1",
+        "pinmodes": [
+          {
+            "pin": "4",
+            "mode": "5"
+          }
+        ],
+        "last_gpio4_event_before_capture": {
+          "s": 256,
+          "v": 1,
+          "t": 0
+        },
+        "board": {
+          "type": "D",
+          "value": "High"
+        },
+        "pin_details_mode": "Not set",
+        "plot": {
+          "chip_type": "Analog",
+          "last_raw_value": 1
+        }
+      },
+      {
+        "command": "b",
+        "serial": "BASELINE PHASE path=1 phase=b ok=1",
+        "pinmodes": [
+          {
+            "pin": "4",
+            "mode": "5"
+          }
+        ],
+        "last_gpio4_event_before_capture": {
+          "s": 0,
+          "v": 0,
+          "t": 1
+        },
+        "board": {
+          "type": "P",
+          "value": "0"
+        },
+        "pin_details_mode": "Output",
+        "plot": {
+          "chip_type": "Analog",
+          "last_raw_value": 0
+        }
+      },
+      {
+        "command": "c",
+        "serial": "BASELINE PHASE path=1 phase=c ok=1",
+        "pinmodes": [
+          {
+            "pin": "4",
+            "mode": "5"
+          }
+        ],
+        "last_gpio4_event_before_capture": {
+          "s": 128,
+          "v": 128,
+          "t": 1
+        },
+        "board": {
+          "type": "P",
+          "value": "128"
+        },
+        "pin_details_mode": "Output",
+        "plot": {
+          "chip_type": "Analog",
+          "last_raw_value": 128
+        }
+      },
+      {
+        "command": "d",
+        "serial": "BASELINE PHASE path=1 phase=d ok=1",
+        "pinmodes": [
+          {
+            "pin": "4",
+            "mode": "5"
+          }
+        ],
+        "last_gpio4_event_before_capture": {
+          "s": 0,
+          "v": 0,
+          "t": 1
+        },
+        "board": {
+          "type": "P",
+          "value": "0"
+        },
+        "pin_details_mode": "Output",
+        "plot": {
+          "chip_type": "Analog",
+          "last_raw_value": 0
+        }
+      },
+      {
+        "command": "e",
+        "serial": "BASELINE PHASE path=1 phase=e ok=1",
+        "pinmodes": [
+          {
+            "pin": "4",
+            "mode": "5"
+          },
+          {
+            "pin": "4",
+            "mode": "9"
+          }
+        ],
+        "last_gpio4_event_before_capture": {
+          "s": 0,
+          "v": 813,
+          "t": 1
+        },
+        "board": {
+          "type": "P",
+          "value": "692"
+        },
+        "pin_details_mode": "Output",
+        "plot": {
+          "chip_type": "Analog",
+          "last_raw_value": 692
+        }
+      }
+    ],
+    "separate_cpp": [
+      {
+        "command": "a",
+        "serial": "BASELINE PHASE path=2 phase=a ok=1",
+        "pinmodes": [],
+        "last_gpio4_event_before_capture": {
+          "s": 47,
+          "v": 759,
+          "t": 2
+        },
+        "board": {
+          "type": "A",
+          "value": "820"
+        },
+        "pin_details_mode": "Not set",
+        "plot": {
+          "chip_type": "Analog",
+          "last_raw_value": 820
+        }
+      },
+      {
+        "command": "b",
+        "serial": "BASELINE PHASE path=2 phase=b ok=1",
+        "pinmodes": [],
+        "last_gpio4_event_before_capture": {
+          "s": 40,
+          "v": 653,
+          "t": 2
+        },
+        "board": {
+          "type": "A",
+          "value": "652"
+        },
+        "pin_details_mode": "Not set",
+        "plot": {
+          "chip_type": "Analog",
+          "last_raw_value": 652
+        }
+      },
+      {
+        "command": "c",
+        "serial": "BASELINE PHASE path=2 phase=c ok=0",
+        "pinmodes": [],
+        "last_gpio4_event_before_capture": {
+          "s": 41,
+          "v": 663,
+          "t": 2
+        },
+        "board": {
+          "type": "A",
+          "value": "823"
+        },
+        "pin_details_mode": "Not set",
+        "plot": {
+          "chip_type": "Analog",
+          "last_raw_value": 823
+        }
+      },
+      {
+        "command": "d",
+        "serial": "BASELINE PHASE path=2 phase=d ok=0",
+        "pinmodes": [],
+        "last_gpio4_event_before_capture": {
+          "s": 49,
+          "v": 791,
+          "t": 2
+        },
+        "board": {
+          "type": "A",
+          "value": "759"
+        },
+        "pin_details_mode": "Not set",
+        "plot": {
+          "chip_type": "Analog",
+          "last_raw_value": 759
+        }
+      },
+      {
+        "command": "e",
+        "serial": "BASELINE PHASE path=2 phase=e ok=0",
+        "pinmodes": [],
+        "last_gpio4_event_before_capture": {
+          "s": 50,
+          "v": 805,
+          "t": 2
+        },
+        "board": {
+          "type": "A",
+          "value": "647"
+        },
+        "pin_details_mode": "Not set",
+        "plot": {
+          "chip_type": "Analog",
+          "last_raw_value": 647
+        }
+      }
+    ]
+  }
+}

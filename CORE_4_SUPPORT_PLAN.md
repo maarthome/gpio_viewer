@@ -2,9 +2,9 @@
 
 ## Current status
 
-**Baseline work for the first of four planned PRs is in progress.** The build profiles are ready and both ESP32-S3 sketches compiled on Core 3.3.12. The Core 4 compile result and the hardware baseline are still open. The library is at 1.7.1, with one implementation in [src/gpio_viewer.h](src/gpio_viewer.h).
+**PR 1 is complete.** The GPIO4 reference sketch compiled on Core 3.3.12 and Core 4.0.0. On the ESP32-S3-WROOM-1 running Core 3, the app displayed PWM 0 → 128 → 0 with the sketch macros, then continued reporting PWM after detach. With the same calls in a separate `.cpp`, the app showed Analog and the later LEDC writes failed. Core 4 runtime qualification is still ahead. [Results and screenshots](extras/baseline/RESULTS.md)
 
-**Start with the one-pin reference sketch.** Run it on an ESP32-S3 with GPIOViewer 1.7.1 and Core 3.3.12. Save what the board sends and what the app shows so both implementations can be checked against those readings. [First hardware experiment](#first-hardware-experiment)
+**Next implementation step — PR 2.** Move the current Core 3 code behind `<gpio_viewer.h>`, then rerun the GPIO4 sketch on the same board. Keep the recorded failures visible so the effect of the later Core 4 changes can be measured. [Proposed file layout](#separate-core-3-and-core-4-behind-one-public-header)
 
 ### Done
 
@@ -12,12 +12,12 @@
 - [x] Compiled the development sketch and shipped example on Core 3.3.12. Verified that the example used GPIOViewer from this checkout.
 - [x] Reviewed the firmware, Espressif headers, and Vue app. Agreed on one public `<gpio_viewer.h>` include, separate core implementations, and a feature-parity check before making runtime inspection the Core 4 default.
 
+**PR 1 · Capture the baseline — complete**
+
+- [x] Ran both GPIO4 call paths on Core 3.3.12 and saved the sketch, board settings, serial results, REST and SSE samples, and hosted board and plotter readings. [Reference run](extras/baseline/RESULTS.md)
+- [x] Compiled and linked the same sketch for Core 4.0.0 with the same S3 board options and pinned dependencies. [Build results](extras/baseline/RESULTS.md#builds-and-board)
+
 ### Remaining work
-
-**PR 1 · Capture the baseline — in progress**
-
-- [ ] Run the [first hardware experiment](#first-hardware-experiment). Save the sketch, board settings, `/pinmodes`, `/pinfunctions`, SSE events, and board view and plotter readings. Record any existing detection bugs.
-- [ ] Compile that sketch with the `Core_4` profile. Record a pass or the first reproducible build failure. [Build instructions](#1-establish-the-build-baseline)
 
 **PR 2 · Separate the implementations — pending**
 
@@ -27,6 +27,7 @@
 **PR 3 · Implement Core 4 runtime inspection — pending**
 
 - [ ] Implement ownership and PWM first, followed by pin modes, ADC, and touch. Run the [feature comparison](#core-4-runtime-inspection-acceptance-criteria) with interception disabled after each step.
+- [ ] On GPIO4, verify that a separately compiled caller can write 128 after attaching at zero duty while the viewer samples. Verify successful detach, digital Low, and updated pin type in both app views. [Core 3 failure cases](extras/baseline/RESULTS.md)
 - [ ] Record the result for every user-visible feature. Where inspection falls short, implement and verify the smallest automatic fallback that preserves the feature.
 
 **PR 4 · Qualify and release — pending**
@@ -39,9 +40,9 @@
 
 ### First hardware experiment
 
-Use one exposed, output-capable ESP32-S3 GPIO with no attached peripheral. Capture the sequence in PR 1, then repeat it on the same board in PR 3. Set the pin to `INPUT_PULLUP`. From a separate `.cpp` file that calls Arduino directly, attach 8-bit PWM and write zero, then half duty (128). Return duty to zero, detach PWM, and configure the pin as a digital input with a pull-down. Hold each state for several sampling intervals.
+Use the ESP32-S3 reference sketch on GPIO4 with the pad unconnected. In the hosted app select **ESP32-S3-Wroom-1**. Start with a fresh boot for each call path. Path 1 exercises the normal sketch with the GPIOViewer hooks in scope. Path 2 makes the same Arduino calls from a separately compiled `.cpp` file. Drive each phase over USB serial and allow at least one second to inspect it. [Reference sketch and capture instructions](extras/baseline/README.md)
 
-Compare the SSE events with the board view and plotter. The Core 4 candidate should recognize PWM at zero duty, show raw 128 at half scale, and switch back to digital Low even though the raw value stays zero. Check the configured input modes through `/pinmodes`. Record any limitation in the Core 3 baseline so a known detection bug does not become an expected result.
+For each path, capture the GPIO4 indicator, pin details, Plotter, REST responses, and raw SSE events. Follow GPIO4 from digital pull-up through 8-bit PWM at 0, 128, and 0, then back to digital pull-down. The Core 4 candidate should show PWM at zero duty and switch to digital Low on detach even though the raw value stays zero. Record missing events or stale displays alongside the serial acknowledgement. Repeat the same run after the backend split and on the Core 4 candidate. [Baseline results](extras/baseline/RESULTS.md)
 
 ## Compatibility contract
 
@@ -121,6 +122,8 @@ The reviewed Vue checkout is version **2.3.5** at commit `87f71ee`. It can consu
 
 ### Changes for the planned firmware behavior
 
+The GPIO4 hardware run reproduced a plotter issue in the hosted app. The board showed PWM at 128 and the chart plotted 128, while the GPIO4 chip still showed its initial Analog icon. Use that transition as the first browser regression case. After detach, the firmware itself continued sending the PWM type, so that case also needs a firmware fix. [Screenshots and event samples](extras/baseline/RESULTS.md#what-the-app-showed)
+
 1. **Preserve the initial snapshot across later deltas.** `App.vue` currently replaces `store.currentStates` with each incoming batch. If indicators load after the snapshot and a subsequent delta, the board can miss every pin absent from that delta. Merge entries by GPIO in `src/stores/gpiostore.ts`, use the accumulated state when loading a board, and feed each incoming batch to history once. Exercise first connect, reconnect, and switching boards with a pin held at zero.
 2. **Update plot history when a pin changes type.** `addLastPinValues()` assigns `gpioType` only on first sight. On a `t` change, update the stored type and restart that pin’s series so `src/views/Plotter.vue` switches its filters, units, and digital display together. Test PWM → digital when both raw values are zero. Also add plain `INPUT` (1) to `src/const.ts` and the input classification in `src/functions.ts`. Both core lines emit that mode and the app currently omits it. [Plotter](https://github.com/thelastoutpostworkshop/GPIOViewerVueApplication/blob/87f71ee/src/views/Plotter.vue) · [App mode constants](https://github.com/thelastoutpostworkshop/GPIOViewerVueApplication/blob/87f71ee/src/const.ts) · [Core GPIO mode constants](https://github.com/espressif/arduino-esp32/blob/4.0.0/cores/esp32/esp32-hal-gpio.h)
 3. **Handle disabled pin discovery.** Have `fetchPinFunctions()` in `src/App.vue` handle the optional route’s 404 before parsing JSON. Keep digital and PWM displays active. In `PinInformation.vue`, distinguish unavailable discovery from a successful response with no functions for the selected pin. Exercise this path on both core lines with `NO_PIN_FUNCTIONS`. [Pin details](https://github.com/thelastoutpostworkshop/GPIOViewerVueApplication/blob/87f71ee/src/components/PinInformation.vue)
@@ -149,7 +152,7 @@ Add a compile-only CI matrix for the documented Core 3 floor and current stable 
 
 ### Core 4 runtime inspection acceptance criteria
 
-On the same board with the same hosted app, compare GPIOViewer 1.7.1 on Core 3.3.12 with the Core 4 candidate built with interception disabled. Run the same sketch and inputs on each. Capture REST responses, SSE events, and the corresponding board and plotter displays. Check the expected values for each core’s documented PWM duty semantics.
+Compare GPIOViewer 1.7.1 on Core 3.3.12 with the Core 4 candidate built with interception disabled. Begin with both GPIO4 call paths on the same ESP32-S3 and hosted app. Match the board view and Plotter to the corresponding serial phase, REST responses, and SSE events. Use the sketch-requested duty and the core’s documented scaling to check displayed values. Extend that fixture for the additional cases below.
 
 | User-visible feature | Evidence required before making runtime inspection the default |
 | --- | --- |
@@ -170,8 +173,8 @@ Run the following hardware checks on Core 3.3.13 and 4.0.0. Use ESP32-S3 with PS
 
 - Connect in STA mode and open the current hosted UI by IP and mDNS. Check the default and custom port, every REST route, heap and PSRAM reporting, two simultaneous SSE clients, idle traffic, and the initial pin state on reconnect. Compare flash use, free heap, and stream stability at 100 ms and 25 ms sampling.
 - Exercise digital input and output, repeated `pinMode()`, valid GPIOs on both sides of pin 32 where available, and invalid or reserved GPIOs. Run I²C, SPI, and UART traffic while monitoring and verify the viewer leaves active transfers working.
-- Compare displayed PWM with the generated signal at zero, midrange, one count below full scale, and full scale. Exercise `ledcAttachChannel()`, `analogWrite()`, detach and reattach, failed attach, and a timer frequency or resolution change. Confirm `s` is normalized and `v` reflects the raw duty.
-- Verify ADC at ground and a known nonzero voltage while Wi-Fi is active, and touch capability discovery on a supported board. Repeat with `NO_PIN_FUNCTIONS` defined. Check a board with known probing conflicts, such as the XIAO ESP32S3 Sense, when available.
+- Command zero, midrange, one count below full scale, and full-scale PWM duty from the sketch. Compare the serial command and LEDC readback with the app’s raw reading, color/bar, Plotter, and SSE `v` and `s`. Exercise `ledcAttachChannel()`, `analogWrite()`, detach and reattach, failed attach, and a timer frequency or resolution change.
+- Check ADC and touch capabilities against the board pin map while Wi-Fi is active. On a board with a stable analog source, compare the app's raw reading with the sketch's ADC reading on the same pin, including a grounded input where available. Repeat with `NO_PIN_FUNCTIONS` defined and check a board with known probing conflicts, such as the XIAO ESP32S3 Sense, when available.
 
 Release after the compile matrix, hardware checks, and hosted-client checks pass. Document the verified core, board, and dependency combinations in README and the example comments. Document which configurations still require the first include for call tracking. Update the `release` string and `library.properties` version together. Track board-specific additions against their own hardware results.
 
@@ -181,7 +184,7 @@ Schedule PWM and pin diagnostics, calibrated voltages, and ESP32-S31 board suppo
 
 | Priority | Feature | API and rollout |
 | --- | --- | --- |
-| 1 | PWM diagnostics | Show frequency, resolution, raw duty, and duty percentage for active PWM pins. Use `ledcReadFreq(pin)` and the compatibility helper's timer data. Core 3.3.12 and 4.0.0 both return zero frequency at zero duty, so report frequency as unavailable when a reliable timer value is missing. Verify shared timers and compare frequency and duty against a scope or logic analyzer. [Core 3 LEDC implementation](https://github.com/espressif/arduino-esp32/blob/3.3.12/cores/esp32/esp32-hal-ledc.c) · [Core 4 LEDC implementation](https://github.com/espressif/arduino-esp32/blob/4.0.0/cores/esp32/esp32-hal-ledc.c) |
+| 1 | PWM diagnostics | Show frequency, resolution, raw duty, and duty percentage for active PWM pins. Use `ledcReadFreq(pin)` and the compatibility helper's timer data. Core 3.3.12 and 4.0.0 both return zero frequency at zero duty, so report frequency as unavailable when a reliable timer value is missing. Configure known frequencies and duty values in the sketch, change a shared timer, and compare the app with the sketch's LEDC readback. Label the displayed frequency as the configured timer frequency. [Core 3 LEDC implementation](https://github.com/espressif/arduino-esp32/blob/3.3.12/cores/esp32/esp32-hal-ledc.c) · [Core 4 LEDC implementation](https://github.com/espressif/arduino-esp32/blob/4.0.0/cores/esp32/esp32-hal-ledc.c) |
 | 2 | Read-only pin configuration | Add a per-pin diagnostics view for current peripheral ownership, active input/output mode, pulls, drive strength, and open drain. Use `perimanGetTypeName()` for labels, including new owners such as PARLIO where available. Use `gpio_get_io_config()` on verified SDKs and return the available tracked mode and owner on earlier Core 3 releases. Fetch on demand to keep the sampling loop lightweight. [Core 4 PeriMan header](https://github.com/espressif/arduino-esp32/blob/4.0.0/cores/esp32/esp32-hal-periman.h) · [ESP-IDF 6.1.1 GPIO API](https://docs.espressif.com/projects/esp-idf/en/v6.1.1/esp32/api-reference/peripherals/gpio.html) |
 | 3 | Selected-pin voltage telemetry | Offer opt-in calibrated millivolts via `analogReadMilliVolts()` or sketch-supplied samples when the sketch already owns the ADC. Keep raw readings available and support signed millivolts where the core exposes them. Honor peripheral ownership and `NO_PIN_FUNCTIONS` for viewer-initiated reads. [Arduino ADC API](https://docs.espressif.com/projects/arduino-esp32/en/latest/api/adc.html) |
 | 4 | ESP32-S31 board support | Add a Core 4 compile and hardware lane, verify the board pin map in the hosted UI, and qualify ADC separately. S31's ordinary `analogRead()` returns zero with an error. Use calibrated millivolts for the display and expose the nonlinear `analogReadComparator()` vector only as a distinct diagnostic field if useful. Gate the code on target capabilities. [Core 4.0.0 release](https://github.com/espressif/arduino-esp32/releases/tag/4.0.0) · [Arduino ADC API](https://docs.espressif.com/projects/arduino-esp32/en/latest/api/adc.html) |
