@@ -1,15 +1,41 @@
 # GPIO Viewer support plan for Arduino-ESP32 Core 4
 
-Espressif's November 2026 release of Arduino-ESP32 **4.0.0** uses ESP-IDF **6.1.1**. Support it in the same GPIOViewer release as Core **3.x**, retaining the documented **3.0.0** minimum. The repository currently lists **3.3.12** as its last tested version. Use that as the regression baseline and **3.3.13** as an additional Core 3 target. [Espressif 4.0.0 release](https://github.com/espressif/arduino-esp32/releases/tag/4.0.0) · [Espressif 3.3.13 release](https://github.com/espressif/arduino-esp32/releases/tag/3.3.13)
+## Current status
 
-## Delivery strategy
+**Baseline work for the first of four planned PRs is in progress.** The build profiles are ready and both ESP32-S3 sketches compiled on Core 3.3.12. The Core 4 compile result and the hardware baseline are still open. The library is at 1.7.1, with one implementation in [src/gpio_viewer.h](src/gpio_viewer.h).
 
-| Pull request | Work | Ready to merge when |
-| --- | --- | --- |
-| 1. Capture the baseline | Run a reference sketch on one ESP32-S3 with GPIOViewer 1.7.1 and Core 3.3.12. Capture `/pinmodes`, `/pinfunctions`, SSE events, and what the hosted app displays. Compile the same sketch with the `Core_4` profile to identify build blockers early. | The sketch and expected readings are reproducible. Record any existing discrepancies and the Core 4 compile result. |
-| 2. Separate the implementations | Extract the working Core 3 implementation behind `<gpio_viewer.h>`, keeping one public `GPIOViewer` class and one copy of the web server and telemetry code. | Existing sketches compile on Core 3 without edits and the reference sketch reproduces the PR 1 baseline. |
-| 3. Implement Core 4 inspection | Start with peripheral ownership and PWM, then implement GPIO mode readback, ADC, and touch. Run the corresponding feature checks with interception disabled after each step. | Each feature passes the comparison in section 4. For a demonstrated gap, the smallest automatic hook restores the affected behavior and passes the same check. |
-| 4. Qualify and release | Run the board and core matrix, including the Core 3.0.0 floor. Test the current hosted app with Core 4 and any revised Vue bundle with GPIOViewer 1.7.1. | The shipped examples, hardware checks, and hosted-client checks pass. Document the verified configurations and any include-order requirement. |
+**Start with the one-pin reference sketch.** Run it on an ESP32-S3 with GPIOViewer 1.7.1 and Core 3.3.12. Save what the board sends and what the app shows so both implementations can be checked against those readings. [First hardware experiment](#first-hardware-experiment)
+
+### Done
+
+- [x] Added the `Core_3` (3.3.12) and `Core_4` (4.0.0) ESP32-S3 profiles with the same async library versions. [Build profiles](sketch.yaml)
+- [x] Compiled the development sketch and shipped example on Core 3.3.12. Verified that the example used GPIOViewer from this checkout.
+- [x] Reviewed the firmware, Espressif headers, and Vue app. Agreed on one public `<gpio_viewer.h>` include, separate core implementations, and a feature-parity check before making runtime inspection the Core 4 default.
+
+### Remaining work
+
+**PR 1 · Capture the baseline — in progress**
+
+- [ ] Run the [first hardware experiment](#first-hardware-experiment). Save the sketch, board settings, `/pinmodes`, `/pinfunctions`, SSE events, and board view and plotter readings. Record any existing detection bugs.
+- [ ] Compile that sketch with the `Core_4` profile. Record a pass or the first reproducible build failure. [Build instructions](#1-establish-the-build-baseline)
+
+**PR 2 · Separate the implementations — pending**
+
+- [ ] Extract the Core 3 backend while keeping `<gpio_viewer.h>`, the public `GPIOViewer` class, and a single web server implementation. [Proposed file layout](#separate-core-3-and-core-4-behind-one-public-header)
+- [ ] Rebuild the existing sketches without edits and reproduce the PR 1 readings on Core 3 before starting the Core 4 backend.
+
+**PR 3 · Implement Core 4 runtime inspection — pending**
+
+- [ ] Implement ownership and PWM first, followed by pin modes, ADC, and touch. Run the [feature comparison](#core-4-runtime-inspection-acceptance-criteria) with interception disabled after each step.
+- [ ] Record the result for every user-visible feature. Where inspection falls short, implement and verify the smallest automatic fallback that preserves the feature.
+
+**PR 4 · Qualify and release — pending**
+
+- [ ] Pass the [compile and hardware matrix](#4-verify-both-core-lines-and-release), including the Core 3.0.0 floor, the shipped examples, and PlatformIO. Add the compile matrix to CI.
+- [ ] Implement and test the planned Vue fixes for initial pin state, pin-type changes, and disabled pin discovery. Verify the current hosted app with Core 4 and the revised app with GPIOViewer 1.7.1. [Companion app changes](#3-companion-app-changes-in-gpioviewervueapplication)
+- [ ] Record the verified configurations and include-order guidance, update the README and examples, and synchronize the two library version strings for release.
+
+**After the compatibility release**, tackle PWM diagnostics, read-only pin configuration, calibrated voltages, and ESP32-S31 board support. [Follow-up features](#follow-up-features-and-apis)
 
 ### First hardware experiment
 
@@ -26,7 +52,7 @@ Compare the SSE events with the board view and plotter. The Core 4 candidate sho
 
 ## 1. Establish the build baseline
 
-The development sketch and shipped example both compiled during planning with Core 3.3.12, ESP Async WebServer 3.12.1, and Async TCP 3.6.1 on ESP32-S3. The example build resolved GPIOViewer from a staged copy of this checkout.
+Core 4.0.0 uses ESP-IDF 6.1.1. Keep Core 3.0.0 as the minimum, use the recorded 3.3.12 build as the regression baseline, and include 3.3.13 in release qualification. [Espressif 4.0.0 release](https://github.com/espressif/arduino-esp32/releases/tag/4.0.0) · [Espressif 3.3.13 release](https://github.com/espressif/arduino-esp32/releases/tag/3.3.13)
 
 1. Build the development sketch with the existing `arduino-cli compile --profile Core_3` and `arduino-cli compile --profile Core_4` profiles, then build the shipped example under `examples/gpioviewer` with the checkout as its library. The root `example` profile pins GPIOViewer 1.7.0 and the nested one pins 1.7.1. For candidate validation, use `dir: ../..` in the nested profile or a staged equivalent, and check the compiler's library path. Use placeholder credentials for repeatable development builds. [Arduino CLI sketch profiles](https://arduino.github.io/arduino-cli/1.6/sketch-project-file/)
 2. Both development profiles pin ESP Async WebServer **3.12.1** and Async TCP **3.6.1**. If a dependency fails, reduce the failure to a small async HTTP/SSE sketch and find a published dependency pair for the affected core line. Record the combinations that pass, including a compatible pair for the 3.0.0 floor. [ESPAsyncWebServer 3.12.1](https://github.com/ESP32Async/ESPAsyncWebServer/releases/tag/v3.12.1) · [AsyncTCP 3.6.1](https://github.com/ESP32Async/AsyncTCP/releases/tag/v3.6.1)
