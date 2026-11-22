@@ -15,7 +15,7 @@ Run this sketch to compare how GPIOViewer reports the same pin operations from t
 
    The first command checks Core 4.0.0 compilation. The upload command runs the baseline on Core 3.3.12. To repeat with candidate firmware, use its checkout and change the upload profile to `Core_4`.
 
-3. Send `?` in the serial monitor. When the sketch reports `BASELINE STATUS` with `wifi=connected`, open `http://<reported-ip>:8080/` on a computer connected to the board’s network. Select **ESP32-S3-Wroom-1** in the board selector. Locate GPIO4 in the board view. Open Plotter in a second tab and select GPIO4 as soon as it appears. Start both tabs and the event capture before sending the first phase, then leave the displays unfrozen.
+3. Send `?` in the serial monitor. When the sketch reports `BASELINE STATUS` with `wifi=connected`, open `http://<reported-ip>:8080/` on a computer connected to the board’s network. Select **ESP32-S3-Wroom-1**, confirm the displayed board name, and locate GPIO4 on the diagram. Use **ESP32 Generic View** for a direct comparison with the original PR 1 capture. Open Plotter in another tab and select GPIO4 as soon as it appears. Start the views and event capture before sending the first phase, then leave the displays unfrozen.
 
 ## Run each path from a fresh boot
 

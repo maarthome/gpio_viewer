@@ -1,0 +1,175 @@
+{
+  "sketch": [
+    {
+      "command": "a",
+      "generic": "High",
+      "wroom": "High",
+      "type": "D",
+      "sse": {
+        "s": 256,
+        "v": 1,
+        "t": 0
+      },
+      "plot": 1,
+      "plot_chip": "Analog",
+      "pinmodes": [
+        {
+          "pin": "4",
+          "mode": "5"
+        }
+      ]
+    },
+    {
+      "command": "b",
+      "generic": "0",
+      "wroom": "0",
+      "type": "P",
+      "sse": {
+        "s": 0,
+        "v": 0,
+        "t": 1
+      },
+      "plot": 0,
+      "plot_chip": "Analog",
+      "pinmodes": [
+        {
+          "pin": "4",
+          "mode": "5"
+        }
+      ]
+    },
+    {
+      "command": "c",
+      "generic": "128",
+      "wroom": "128",
+      "type": "P",
+      "sse": {
+        "s": 128,
+        "v": 128,
+        "t": 1
+      },
+      "plot": 128,
+      "plot_chip": "Analog",
+      "pinmodes": [
+        {
+          "pin": "4",
+          "mode": "5"
+        }
+      ]
+    },
+    {
+      "command": "d",
+      "generic": "0",
+      "wroom": "0",
+      "type": "P",
+      "sse": {
+        "s": 0,
+        "v": 0,
+        "t": 1
+      },
+      "plot": 0,
+      "plot_chip": "Analog",
+      "pinmodes": [
+        {
+          "pin": "4",
+          "mode": "5"
+        }
+      ]
+    },
+    {
+      "command": "e",
+      "generic": "795",
+      "wroom": "795",
+      "type": "P",
+      "sse": {
+        "s": 0,
+        "v": 715,
+        "t": 1
+      },
+      "plot": 795,
+      "plot_chip": "Analog",
+      "pinmodes": [
+        {
+          "pin": "4",
+          "mode": "5"
+        },
+        {
+          "pin": "4",
+          "mode": "9"
+        }
+      ]
+    }
+  ],
+  "separate_cpp": [
+    {
+      "command": "a",
+      "generic": "709",
+      "wroom": "709",
+      "type": "A",
+      "sse": {
+        "s": 43,
+        "v": 701,
+        "t": 2
+      },
+      "plot": 709,
+      "plot_chip": "Analog",
+      "pinmodes": []
+    },
+    {
+      "command": "b",
+      "generic": "773",
+      "wroom": "773",
+      "type": "A",
+      "sse": {
+        "s": 48,
+        "v": 779,
+        "t": 2
+      },
+      "plot": 773,
+      "plot_chip": "Analog",
+      "pinmodes": []
+    },
+    {
+      "command": "c",
+      "generic": "779",
+      "wroom": "779",
+      "type": "A",
+      "sse": {
+        "s": 46,
+        "v": 741,
+        "t": 2
+      },
+      "plot": 779,
+      "plot_chip": "Analog",
+      "pinmodes": []
+    },
+    {
+      "command": "d",
+      "generic": "787",
+      "wroom": "787",
+      "type": "A",
+      "sse": {
+        "s": 49,
+        "v": 787,
+        "t": 2
+      },
+      "plot": 787,
+      "plot_chip": "Analog",
+      "pinmodes": []
+    },
+    {
+      "command": "e",
+      "generic": "743",
+      "wroom": "743",
+      "type": "A",
+      "sse": {
+        "s": 47,
+        "v": 759,
+        "t": 2
+      },
+      "plot": 743,
+      "plot_chip": "Analog",
+      "pinmodes": []
+    }
+  ]
+}

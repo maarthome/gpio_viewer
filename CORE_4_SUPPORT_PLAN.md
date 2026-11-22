@@ -2,9 +2,9 @@
 
 ## Current status
 
-**PR 1 is complete.** The GPIO4 reference sketch compiled on Core 3.3.12 and Core 4.0.0. On the ESP32-S3-WROOM-1 running Core 3, the app displayed PWM 0 → 128 → 0 with the sketch macros, then continued reporting PWM after detach. With the same calls in a separate `.cpp`, the app showed Analog and the later LEDC writes failed. Core 4 runtime qualification is still ahead. [Results and screenshots](extras/baseline/RESULTS.md)
+**PRs 1 and 2 are complete.** The Core 3 pin code is behind the public header, and the refactor reproduced all ten GPIO4 observations on the ESP32-S3-WROOM-1. The development sketch and shipped example compiled on Core 3.3.12. The GPIO4 fixture also compiled on Core 4.0.0 through its temporary compatibility backend. [Hardware results](extras/baseline/RESULTS.md#pr-2-verification-after-the-core-3-split)
 
-**Next implementation step — PR 2.** Move the current Core 3 code behind `<gpio_viewer.h>`, then rerun the GPIO4 sketch on the same board. Keep the recorded failures visible so the effect of the later Core 4 changes can be measured. [Proposed file layout](#separate-core-3-and-core-4-behind-one-public-header)
+**Next — PR 3.** Implement Core 4 peripheral ownership and PWM readback with the sketch hooks disabled. Start with zero-duty PWM from a separate `.cpp`: the next duty write must succeed while the viewer samples. Then verify digital Low after detach in the board view and plotter. [Runtime acceptance criteria](#core-4-runtime-inspection-acceptance-criteria)
 
 ### Done
 
@@ -17,12 +17,13 @@
 - [x] Ran both GPIO4 call paths on Core 3.3.12 and saved the sketch, board settings, serial results, REST and SSE samples, and hosted board and plotter readings. [Reference run](extras/baseline/RESULTS.md)
 - [x] Compiled and linked the same sketch for Core 4.0.0 with the same S3 board options and pinned dependencies. [Build results](extras/baseline/RESULTS.md#builds-and-board)
 
+**PR 2 · Separate the implementations — complete**
+
+- [x] Extracted the Core 3 backend while keeping `<gpio_viewer.h>`, the public `GPIOViewer` class, and a single web server implementation. [Implementation layout](#separate-core-3-and-core-4-behind-one-public-header)
+- [x] Rebuilt the unmodified development sketch, shipped example, and GPIO4 fixture on Core 3.3.12. Verified repeated header inclusion, shared tracking across two source files, and the sketch-level `NO_PIN_FUNCTIONS` option.
+- [x] Reproduced all ten phases using the hosted app. Checked the Generic and WROOM-1 board views, the selected chart, REST, and SSE. [PR 2 comparison and screenshot](extras/baseline/RESULTS.md#pr-2-verification-after-the-core-3-split)
+
 ### Remaining work
-
-**PR 2 · Separate the implementations — pending**
-
-- [ ] Extract the Core 3 backend while keeping `<gpio_viewer.h>`, the public `GPIOViewer` class, and a single web server implementation. [Proposed file layout](#separate-core-3-and-core-4-behind-one-public-header)
-- [ ] Rebuild the existing sketches without edits and reproduce the PR 1 readings on Core 3 before starting the Core 4 backend.
 
 **PR 3 · Implement Core 4 runtime inspection — pending**
 
@@ -63,16 +64,16 @@ Core 4.0.0 uses ESP-IDF 6.1.1. Keep Core 3.0.0 as the minimum, use the recorded 
 
 ### Separate Core 3 and Core 4 behind one public header
 
-Today [src/gpio_viewer.h](src/gpio_viewer.h) sends every major version from 3 onward through `GPIOVIEWER_ESP32CORE_VERSION_3`. Replace that branch with compile-time selection based on `ESP_ARDUINO_VERSION_MAJOR` from `esp_arduino_version.h`. Both implementations should expose the same small set of internal operations for reading pin state, reporting pin modes, and listing pin capabilities.
+The public header selects a private backend using `ESP_ARDUINO_VERSION_MAJOR`. The common viewer asks that backend for pin readings, requested modes, and ADC/touch lists. Core 4 currently forwards to the extracted Core 3 implementation. PR 3 replaces that forwarding header and qualifies the runtime behavior. [Public header](src/gpio_viewer.h) · [Core 4 entry](src/detail/core4/backend.h)
 
-| Proposed location | Responsibility |
+| Location | Responsibility |
 | --- | --- |
 | `src/gpio_viewer.h` | Public header with a guard covering the entire file. Include the backend for major 3 or major 4, then the common `GPIOViewer` class. Include any required sketch-facing macro wrappers last, after the Arduino declarations and library implementation. |
 | `src/detail/core3/` | Core 3 pin inspection, requested-mode tracking, LEDC metadata, and version-specific ADC, touch, and GPIO readback. Keep the tested 3.x fallback and its macro definitions here. |
-| `src/detail/core4/` | Core 4 runtime inspection using PeriMan and ESP-IDF 6. Keep Core 4 hardware assumptions here. If the feature comparison identifies a gap, isolate its targeted fallback here as well. |
+| `src/detail/core4/` | Currently forwards to the Core 3 backend. PR 3 implements PeriMan and ESP-IDF 6 runtime inspection here, along with any targeted fallback the feature comparison requires. |
 | `src/detail/viewer.h` | One implementation of the public class, sampling loop, Wi-Fi/server lifecycle, REST handlers, and SSE serialization. It calls the selected backend and consumes ordinary pin numbers, types, and values. Each backend owns its driver headers and handle types. |
 
-Extract the working Core 3 code first and compare it with the 3.3.12 baseline before introducing Core 4 behavior. Use private headers for the initial split so the compiler parses only the selected backend. Preserve `#define NO_PIN_FUNCTIONS` before the public include and give tracking state a single definition shared by sketch translation units.
+The tracking tables are shared across sketch translation units. On Core 3, defining `NO_PIN_FUNCTIONS` suppresses the route while retaining 1.7.1 discovery and sampling behavior. Switch Core 4 away from the legacy hooks when the runtime comparison passes. [Core 3 inspection](src/detail/core3/backend.h) · [Sketch hooks](src/detail/core3/hooks.h)
 
 ### Preprocessor defines to use in the library
 
