@@ -4,6 +4,7 @@ Espressif's November 2026 release of Arduino-ESP32 **4.0.0** uses ESP-IDF **6.1.
 
 ## Compatibility contract
 
+- Target **runtime inspection by default on Core 4**, with GPIOViewer’s `pinMode`, `ledcAttach`, and `ledcAttachChannel` hooks disabled. Enable that default once the feature comparison in section 4 passes. If readback misses an existing user-visible feature, retain the smallest hook that supplies it automatically for the affected configuration. Existing users should get the feature with their current sketch.
 - Keep the existing sketch API, Wi-Fi STA setup, default port of 8080, default sampling interval of 100 ms, and Core 3 minimum. Existing sketches can continue to include `<gpio_viewer.h>` first. Retain that guidance wherever macro-based call tracking is needed.
 - Keep the current hosted UI working with the existing HTTP routes and SSE event names. Preserve the `gpio-state` pin entries `{s, v, t}`, including raw readings in `v`, type codes in `t`, and the digital-high display value of 256 in `s`. Keep the payload formats of `free_heap` and `free_psram`.
 - Retain `/release`, `/sampling`, `/free_psram`, `/espinfo`, `/partition`, `/pinmodes`, and the conditional `/pinfunctions` REST routes. Capture representative v1.7.1 responses before changing the library. The Vue app gets PSRAM from the `free_psram` SSE event and `/espinfo`. Fixing malformed JSON in the separate `GET /free_psram` route requires a firmware regression check and a check for other consumers.
@@ -44,7 +45,7 @@ Make the current owner and hardware configuration the primary inputs to the live
 
 1. **Detect PWM ownership first.** In `readGPIO()`, query `perimanGetPinBusType()` for the physical GPIO. If LEDC owns it, read the raw duty with `ledcRead()`. This covers zero duty and PWM started by `analogWrite()` in a separately compiled library. Recheck ownership on subsequent samples so detach and pin reuse are reflected. Neither core provides a public per-pin resolution getter. Isolate resolution lookup in `mapLedcReadTo8Bit()`, verify shared-timer changes on each core, and avoid retaining a driver handle across detachment. [Core 3 PeriMan](https://github.com/espressif/arduino-esp32/blob/3.0.0/cores/esp32/esp32-hal-periman.h) · [Core 4 LEDC API](https://github.com/espressif/arduino-esp32/blob/4.0.0/cores/esp32/esp32-hal-ledc.h)
 2. **Read effective GPIO settings.** Use `gpio_get_io_config()` on supported ESP-IDF 5.5 and 6.x builds for input/output enable, pulls, and open drain. This can expose configuration applied directly through ESP-IDF, outside Arduino’s Peripheral Manager. Keep `/pinmodes` compatible with its existing meaning of explicitly requested sketch modes. A pad left at its reset settings can look identical to one explicitly configured as input. Treat unknown ownership conservatively when deciding whether automatic ADC sampling is safe. [ESP-IDF GPIO readback](https://docs.espressif.com/projects/esp-idf/en/v5.5.4/esp32/api-reference/peripherals/gpio.html)
-3. **Narrow the macro fallback.** Keep interception where early Core 3.x lacks readback or where the viewer needs the sketch’s requested mode. Have each macro forward once to a typed inline function. Call the real Arduino API once, preserve its return value, and record LEDC metadata only after successful attachment. Store the latest requested configuration per GPIO, replace it on reconfiguration, and invalidate stale PWM metadata when ownership changes. Relax the first-include guidance only for configurations verified to work with the hooks disabled.
+3. **Narrow the macro fallback.** Retain call tracking for early Core 3.x where readback is incomplete. For Core 4, test with all three hooks disabled first. Use a hook only for a demonstrated gap, such as a requested pin mode that the available runtime data cannot distinguish. Have each retained macro forward once to a typed inline function. Call the real Arduino API once, preserve its return value, and record LEDC metadata only after successful attachment. Store the latest requested configuration per GPIO, replace it on reconfiguration, and invalidate stale PWM metadata when ownership changes.
 
 ### PWM scaling
 
@@ -95,6 +96,21 @@ Smoke-test the production output through the firmware-generated HTML as well. Un
 | 3.3.13 and 4.0.0 | Shipped example on ESP32, ESP32-S3, and ESP32-C3, plus the development sketch on ESP32-S3. Include `NO_PIN_FUNCTIONS` and the pinned PlatformIO examples. |
 
 Add a compile-only CI matrix for the documented Core 3 floor and current stable releases of both core lines. Run it for firmware, example, and dependency changes. Keep hardware results in the release checklist.
+
+### Core 4 runtime inspection acceptance criteria
+
+On the same board with the same hosted app, compare GPIOViewer 1.7.1 on Core 3.3.12 with the Core 4 candidate built with interception disabled. Run the same sketch and inputs on each. Capture REST responses, SSE events, and the corresponding board and plotter displays. Check the expected values for each core’s documented PWM duty semantics.
+
+| User-visible feature | Evidence required before making runtime inspection the default |
+| --- | --- |
+| Pin mode and peripheral ownership | Compare an untouched pin with an explicit `pinMode(INPUT)`, then exercise pull-up, pull-down, output, open drain, and reassignment. Check which pins appear in `/pinmodes` and the mode shown in the app. Use a pin configured from a separate `.cpp` file to verify detection beyond the sketch. |
+| PWM display and history | For explicit LEDC and implicit `analogWrite()`, check zero, intermediate, and full duty at two resolutions. Verify raw duty, normalized display value, and pin type before and after a shared-timer change or detach. A pin that still looks like PWM but loses its duty scale fails this check. |
+| ADC, touch, and coexistence with the sketch | Compare ADC and touch pin lists and analog readings with Wi-Fi active. Check `NO_PIN_FUNCTIONS` and the peripheral-skip setting. Verify that digital inputs and active I²C, SPI, and UART devices continue operating while the viewer samples. |
+| Existing sketch and browser interface | Open the board view, pin details, plotter, ESP info, and memory map. Check startup and reconnect, REST and SSE payloads, heap and PSRAM, custom port, and sampling interval. Build the hook-free candidate with `<gpio_viewer.h>` both first and after the Arduino peripheral headers. |
+
+Record pass, fail, or unverified for each supported configuration. A failed or unverified feature keeps the hook-free default pending for that configuration. Verify any targeted fallback against the same case before release. Document include-order independence for configurations that pass with all hooks disabled.
+
+### Cross-core regression checks
 
 Test the migration on both core lines with a separate `.cpp` file that uses `analogWrite()` without including GPIOViewer. Verify zero-duty PWM, detach followed by digital reuse, and the existing SSE fields. For the fallback, exercise `pinMode(pins[i++], OUTPUT)`, repeated mode changes, and assignment of a failed `ledcAttach()` result. Confirm one increment, the intended physical pin, the latest requested mode in `/pinmodes`, and a false return with no new PWM record. Compare the first-include build with a hooks-disabled build before documenting support for other include orders.
 
