@@ -2,6 +2,21 @@
 
 Espressif's November 2026 release of Arduino-ESP32 **4.0.0** uses ESP-IDF **6.1.1**. Support it in the same GPIOViewer release as Core **3.x**, retaining the documented **3.0.0** minimum. The repository currently lists **3.3.12** as its last tested version. Use that as the regression baseline and **3.3.13** as an additional Core 3 target. [Espressif 4.0.0 release](https://github.com/espressif/arduino-esp32/releases/tag/4.0.0) · [Espressif 3.3.13 release](https://github.com/espressif/arduino-esp32/releases/tag/3.3.13)
 
+## Delivery strategy
+
+| Pull request | Work | Ready to merge when |
+| --- | --- | --- |
+| 1. Capture the baseline | Run a reference sketch on one ESP32-S3 with GPIOViewer 1.7.1 and Core 3.3.12. Capture `/pinmodes`, `/pinfunctions`, SSE events, and what the hosted app displays. Compile the same sketch with the `Core_4` profile to identify build blockers early. | The sketch and expected readings are reproducible. Record any existing discrepancies and the Core 4 compile result. |
+| 2. Separate the implementations | Extract the working Core 3 implementation behind `<gpio_viewer.h>`, keeping one public `GPIOViewer` class and one copy of the web server and telemetry code. | Existing sketches compile on Core 3 without edits and the reference sketch reproduces the PR 1 baseline. |
+| 3. Implement Core 4 inspection | Start with peripheral ownership and PWM, then implement GPIO mode readback, ADC, and touch. Run the corresponding feature checks with interception disabled after each step. | Each feature passes the comparison in section 4. For a demonstrated gap, the smallest automatic hook restores the affected behavior and passes the same check. |
+| 4. Qualify and release | Run the board and core matrix, including the Core 3.0.0 floor. Test the current hosted app with Core 4 and any revised Vue bundle with GPIOViewer 1.7.1. | The shipped examples, hardware checks, and hosted-client checks pass. Document the verified configurations and any include-order requirement. |
+
+### First hardware experiment
+
+Use one exposed, output-capable ESP32-S3 GPIO with no attached peripheral. Capture the sequence in PR 1, then repeat it on the same board in PR 3. Set the pin to `INPUT_PULLUP`. From a separate `.cpp` file that calls Arduino directly, attach 8-bit PWM and write zero, then half duty (128). Return duty to zero, detach PWM, and configure the pin as a digital input with a pull-down. Hold each state for several sampling intervals.
+
+Compare the SSE events with the board view and plotter. The Core 4 candidate should recognize PWM at zero duty, show raw 128 at half scale, and switch back to digital Low even though the raw value stays zero. Check the configured input modes through `/pinmodes`. Record any limitation in the Core 3 baseline so a known detection bug does not become an expected result.
+
 ## Compatibility contract
 
 - Target **runtime inspection by default on Core 4**, with GPIOViewer’s `pinMode`, `ledcAttach`, and `ledcAttachChannel` hooks disabled. Enable that default once the feature comparison in section 4 passes. If readback misses an existing user-visible feature, retain the smallest hook that supplies it automatically for the affected configuration. Existing users should get the feature with their current sketch.
@@ -34,7 +49,7 @@ Extract the working Core 3 code first and compare it with the 3.3.12 baseline be
 
 ### Preprocessor defines to use in the library
 
-**Fix touch discovery first.** On ESP32-S3, ESP-IDF 5.5.5 defines `SOC_TOUCH_SENSOR_NUM`. ESP-IDF 6.1.1 supplies `SOC_TOUCH_MIN_CHAN_ID` and `SOC_TOUCH_MAX_CHAN_ID`. Both GPIOViewer and the tagged Core 4.0.0 implementation of `digitalPinToTouchChannel()` still test the old count. Changing only GPIOViewer’s guard leaves the Arduino helper returning −1 on that configuration. Gate discovery on the numeric value of `SOC_TOUCH_SENSOR_SUPPORTED` and the absence of the library’s `NO_PIN_FUNCTIONS` flag. Keep the working Core 3 mapping path. For IDF 6.1.1, isolate a read-only lookup in `touch_sensor_channel_io_map[]` from `hal/touch_sensor_periph.h`, using the inclusive channel bounds and validating the resulting GPIO. On S3, channels 1–14 map to pads and channel 0 is internal. Check that a known S3 touch pad appears in `/pinfunctions` on both core lines and that a C3 reports an empty Touch list when discovery is enabled. [Core 4 GPIO helper](https://github.com/espressif/arduino-esp32/blob/4.0.0/cores/esp32/esp32-hal-gpio.c) · [IDF 5.5.5 S3 defines](https://github.com/espressif/esp-idf/blob/v5.5.5/components/soc/esp32s3/include/soc/soc_caps.h) · [IDF 6.1.1 S3 defines](https://github.com/espressif/esp-idf/blob/v6.1.1/components/soc/esp32s3/include/soc/soc_caps.h) · [IDF 6.1.1 S3 touch map](https://github.com/espressif/esp-idf/blob/v6.1.1/components/esp_hal_touch_sens/esp32s3/touch_sensor_periph.c)
+**Touch discovery on Core 4.** On ESP32-S3, ESP-IDF 5.5.5 defines `SOC_TOUCH_SENSOR_NUM`. ESP-IDF 6.1.1 supplies `SOC_TOUCH_MIN_CHAN_ID` and `SOC_TOUCH_MAX_CHAN_ID`. Both GPIOViewer and the tagged Core 4.0.0 implementation of `digitalPinToTouchChannel()` still test the old count. Changing only GPIOViewer’s guard leaves the Arduino helper returning −1 on that configuration. Gate discovery on the numeric value of `SOC_TOUCH_SENSOR_SUPPORTED` and the absence of the library’s `NO_PIN_FUNCTIONS` flag. Keep the working Core 3 mapping path. For IDF 6.1.1, isolate a read-only lookup in `touch_sensor_channel_io_map[]` from `hal/touch_sensor_periph.h`, using the inclusive channel bounds and validating the resulting GPIO. On S3, channels 1–14 map to pads and channel 0 is internal. Check that a known S3 touch pad appears in `/pinfunctions` on both core lines and that a C3 reports an empty Touch list when discovery is enabled. [Core 4 GPIO helper](https://github.com/espressif/arduino-esp32/blob/4.0.0/cores/esp32/esp32-hal-gpio.c) · [IDF 5.5.5 S3 defines](https://github.com/espressif/esp-idf/blob/v5.5.5/components/soc/esp32s3/include/soc/soc_caps.h) · [IDF 6.1.1 S3 defines](https://github.com/espressif/esp-idf/blob/v6.1.1/components/soc/esp32s3/include/soc/soc_caps.h) · [IDF 6.1.1 S3 touch map](https://github.com/espressif/esp-idf/blob/v6.1.1/components/esp_hal_touch_sens/esp32s3/touch_sensor_periph.c)
 
 | Decision | Defines and use |
 | --- | --- |
@@ -136,7 +151,7 @@ Release after the compile matrix, hardware checks, and hosted-client checks pass
 
 ## Follow-up features and APIs
 
-Ship these independently of the compatibility release. Add telemetry through optional fields or a separate read-only endpoint so the existing SSE and REST consumers can continue to use their current contracts.
+Schedule PWM and pin diagnostics, calibrated voltages, and ESP32-S31 board support after the compatibility release. Add telemetry through optional fields or a separate read-only endpoint so the existing SSE and REST consumers can continue to use their current contracts.
 
 | Priority | Feature | API and rollout |
 | --- | --- | --- |
