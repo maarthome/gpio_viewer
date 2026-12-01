@@ -41,7 +41,6 @@ enum pinTypes
 #include "detail/viewer.h"
 
 #ifdef GPIOVIEWER_ESP32CORE_VERSION_3
-#include "detail/core3/hooks.h"
 #endif
 
 #endif
